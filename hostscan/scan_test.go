@@ -450,3 +450,38 @@ func TestLeftovers(t *testing.T) {
 		}
 	}
 }
+
+func TestExpiresSoon(t *testing.T) {
+	now := time.Now()
+	for _, tc := range []struct {
+		name           string
+		lifetime, left time.Duration
+		want           bool
+	}{
+		{"a year, 15 days left", 365 * day, 15*day + time.Hour, false},
+		{"a year, 14 days left", 365 * day, 14*day + time.Hour, true},
+		{"90 days, 14 left", 90 * day, 14 * day, true},
+		{"45 days, just renewed", 45 * day, 44 * day, false},
+		{"45 days, renewal day", 45 * day, 15 * day, false},
+		{"45 days, renewal late", 45 * day, 11 * day, true},
+		{"6 days, fresh", 6 * day, 5 * day, false},
+		{"step-ca default, fresh", day, 23 * time.Hour, false},
+		{"step-ca default, renewal due", day, 8 * time.Hour, false},
+		{"step-ca default, renewal late", day, 5 * time.Hour, true},
+		{"step-ca default, expired", day, -time.Hour, true},
+	} {
+		c := Certificate{NotBefore: now.Add(tc.left - tc.lifetime), NotAfter: now.Add(tc.left)}
+		if got := c.ExpiresSoon(now); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestShortLivedCertificateIsNotAProblem(t *testing.T) {
+	now := time.Now()
+	fresh := Certificate{Fingerprint: "a", Names: []string{"svc.internal"}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(23 * time.Hour)}
+	r := &Report{ScannedAt: now, Certificates: []Certificate{fresh}, Services: []Service{{Fingerprint: "a"}}}
+	if n := r.Problems(); n != 0 {
+		t.Errorf("a day-long certificate issued an hour ago counts as %d problems", n)
+	}
+}
