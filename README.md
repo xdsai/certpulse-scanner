@@ -41,7 +41,7 @@ It tries 16 ports that commonly use TLS (443, 636, 8443, 9443 and others). A /24
 
 ## In cron or CI
 
-`--fail` exits with status 2 when something is stale, expired, expiring within 14 days, or a `--target` doesn't answer. `--json` prints everything it found.
+`--fail` exits with status 2 when something is stale, expired, expiring within 14 days (or in the last quarter of a lifetime under 8 weeks), or a `--target` doesn't answer. `--json` prints everything it found.
 
 ## What it reads and sends
 
@@ -65,7 +65,7 @@ It would rather miss a stale certificate than report a wrong one. The rules are 
 The Go version is pinned, so the same source gives the same bytes:
 
 ```bash
-git clone --branch v0.2.1 https://github.com/xdsai/certpulse-scanner
+git clone --branch v0.2.2 https://github.com/xdsai/certpulse-scanner
 cd certpulse-scanner && scripts/build.sh
 ```
 

@@ -11,6 +11,7 @@ import (
 )
 
 // ExpiringSoonDays is when an expiry counts as a problem in the local report.
+// Certificates that live for less than 8 weeks have less: see ExpiresSoon.
 const ExpiringSoonDays = 14
 
 // reloadCommands maps process names to the command that makes them read their
@@ -49,6 +50,18 @@ func (s *Service) Fix() string {
 	default:
 		return who + " hasn't picked up the new file. " + strings.ToUpper(reload[:1]) + reload[1:]
 	}
+}
+
+// ExpiresSoon reports whether a certificate needs attention because of its
+// expiry. An internal CA such as step-ca issues for a day by default, so for a
+// short lifetime the question is whether the renewal is late: clients renew
+// with a third left or earlier, and this waits until less than a quarter is.
+func (c *Certificate) ExpiresSoon(now time.Time) bool {
+	left := c.NotAfter.Sub(now)
+	if lifetime := c.NotAfter.Sub(c.NotBefore); lifetime < 4*ExpiringSoonDays*24*time.Hour {
+		return left < lifetime/4
+	}
+	return DaysLeft(c.NotAfter, now) <= ExpiringSoonDays
 }
 
 // DaysLeft returns whole days until t, rounded down.
@@ -129,9 +142,9 @@ func (r *Report) problems() (stale []Service, expiring []Certificate) {
 		}
 	}
 	for _, c := range r.Certificates {
-		d := DaysLeft(c.NotAfter, r.ScannedAt)
+		expired := c.NotAfter.Before(r.ScannedAt)
 		// A long-expired file nobody serves is clutter, not a problem.
-		if covered[c.Fingerprint] || leftovers[c.Fingerprint] || d > ExpiringSoonDays || (d < 0 && !served[c.Fingerprint]) {
+		if covered[c.Fingerprint] || leftovers[c.Fingerprint] || !c.ExpiresSoon(r.ScannedAt) || (expired && !served[c.Fingerprint]) {
 			continue
 		}
 		expiring = append(expiring, c)
